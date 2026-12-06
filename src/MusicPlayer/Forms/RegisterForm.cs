@@ -1,5 +1,6 @@
 using MusicPlayer.Models;
 using MusicPlayer.Services;
+using MusicPlayer.UI;
 
 namespace MusicPlayer.Forms;
 
@@ -12,6 +13,7 @@ public partial class RegisterForm : Form
     {
         _auth = auth;
         InitializeComponent();
+        FormStyles.Apply(this, btnRegister);
     }
 
     private void btnRegister_Click(object? sender, EventArgs e)
