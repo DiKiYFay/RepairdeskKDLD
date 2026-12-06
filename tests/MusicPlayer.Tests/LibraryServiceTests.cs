@@ -117,3 +117,77 @@ public class LibraryServiceTests : IDisposable
     public void IsSupported_ChecksExtension(string file, bool expected) =>
         Assert.Equal(expected, LibraryService.IsSupported(file));
 }
+
+public class LibraryServiceRegressionTests : IDisposable
+{
+    private readonly TestDb _db = new();
+    private readonly TempAudio _audio = new();
+
+    public void Dispose()
+    {
+        _db.Dispose();
+        _audio.Dispose();
+    }
+
+    private LibraryService NewLib() =>
+        new(_db.Services.Auth.Register("demo", "1234", "1234").User!, _db.Services.Tracks, _db.Services.Settings);
+
+    /// <summary>Issue #10: пошкоджений / не аудіофайл з розширенням .mp3 не має потрапляти в бібліотеку.</summary>
+    [Fact]
+    public void Import_CorruptAudioFile_IsSkippedAndNotSaved()
+    {
+        var lib = NewLib();
+        var pl = new PlaylistService();
+        var (added, skipped) = lib.Import(new[] { _audio.Text("broken.mp3"), _audio.Wav("ok.wav") }, pl);
+
+        Assert.Single(added);
+        Assert.Equal("ok", added[0].Title);
+        Assert.Single(skipped);
+        Assert.Contains("пошкоджен", skipped[0]);
+        Assert.Single(lib.LoadLibrary());
+    }
+
+    /// <summary>Issue #11: той самий файл (назва + розмір) з іншої папки не дублюється.</summary>
+    [Fact]
+    public void Import_SameFileFromAnotherFolder_IsSkippedAsDuplicate()
+    {
+        var lib = NewLib();
+        var pl = new PlaylistService();
+        string first = _audio.Wav("song.wav");
+        string otherDir = Directory.CreateDirectory(Path.Combine(_audio.Dir, "copy")).FullName;
+        string copy = Path.Combine(otherDir, "song.wav");
+        File.Copy(first, copy);
+
+        var (added, skipped) = lib.Import(new[] { first, copy }, pl);
+
+        Assert.Single(added);
+        Assert.Single(skipped);
+        Assert.Contains("вже є", skipped[0]);
+    }
+
+    /// <summary>Файли з однаковою назвою, але різним вмістом — це різні треки.</summary>
+    [Fact]
+    public void Import_SameNameDifferentContent_IsAdded()
+    {
+        var lib = NewLib();
+        var pl = new PlaylistService();
+        string first = _audio.Wav("song.wav", 1);
+        string otherDir = Directory.CreateDirectory(Path.Combine(_audio.Dir, "other")).FullName;
+        string other = new TempAudioIn(otherDir).Wav("song.wav", 2);
+
+        var (added, _) = lib.Import(new[] { first, other }, pl);
+        Assert.Equal(2, added.Count);
+    }
+
+    private sealed class TempAudioIn(string dir)
+    {
+        public string Wav(string name, int seconds)
+        {
+            using var t = new TempAudio();
+            string src = t.Wav(name, seconds);
+            string dst = Path.Combine(dir, name);
+            File.Copy(src, dst);
+            return dst;
+        }
+    }
+}
