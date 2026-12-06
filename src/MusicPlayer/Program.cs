@@ -1,3 +1,6 @@
+using MusicPlayer.Forms;
+using MusicPlayer.Services;
+
 namespace MusicPlayer;
 
 internal static class Program
@@ -6,6 +9,17 @@ internal static class Program
     static void Main()
     {
         ApplicationConfiguration.Initialize();
-        Application.Run(new Form { Text = "MusicPlayer" });
+        var services = new AppServices();
+
+        // Цикл: вхід -> плеєр -> (вийти) -> знову вхід
+        while (true)
+        {
+            using var login = new LoginForm(services.Auth);
+            if (login.ShowDialog() != DialogResult.OK || login.LoggedUser == null) return;
+
+            using var main = new MainForm(login.LoggedUser, services);
+            Application.Run(main);
+            if (!main.LogoutRequested) return;
+        }
     }
 }

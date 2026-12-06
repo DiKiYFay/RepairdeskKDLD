@@ -1,0 +1,239 @@
+using MusicPlayer.Models;
+using MusicPlayer.Services;
+using PlaybackState = MusicPlayer.Models.PlaybackState;
+
+namespace MusicPlayer.Forms;
+
+public partial class MainForm : Form
+{
+    private readonly LibraryService _library;
+    private readonly PlaylistService _playlist = new();
+    private readonly PlayerService _player = new();
+    private bool _seeking;
+
+    /// <summary>true — користувач натиснув "Вийти" і треба повернутися до входу.</summary>
+    public bool LogoutRequested { get; private set; }
+
+    public MainForm(User user, AppServices services)
+    {
+        InitializeComponent();
+        _library = new LibraryService(user, services.Tracks, services.Settings);
+
+        lblUser.Text = user.IsGuest
+            ? "Гість (бібліотека та улюблені не зберігаються)"
+            : $"Користувач: {user.Login}";
+        Text = $"Музичний плеєр — {user.Login}";
+
+        _player.StateChanged += (_, _) => UpdateButtons();
+        _player.TrackFinished += (_, _) => PlayTrack(_playlist.OnTrackFinished());
+        _player.PlaybackError += (_, msg) => BeginInvoke(() =>
+            MessageBox.Show(this, msg, "Помилка відтворення", MessageBoxButtons.OK, MessageBoxIcon.Error));
+
+        _playlist.Load(_library.LoadLibrary());
+        var (volume, repeat) = _library.LoadSettings();
+        _player.Volume = volume;
+        trkVolume.Value = volume;
+        _playlist.Repeat = repeat;
+
+        RefreshList();
+        UpdateButtons();
+    }
+
+    // ---------- плейлист ----------
+
+    private void RefreshList()
+    {
+        var selected = lstTracks.SelectedItem as Track;
+        lstTracks.BeginUpdate();
+        lstTracks.Items.Clear();
+        foreach (var t in _playlist.Visible) lstTracks.Items.Add(t);
+        lstTracks.EndUpdate();
+        if (selected != null && lstTracks.Items.Contains(selected)) lstTracks.SelectedItem = selected;
+        lblCount.Text = $"Треків: {_playlist.Tracks.Count}, улюблених: {_playlist.Tracks.Count(t => t.IsFavorite)}";
+    }
+
+    private void btnLoad_Click(object? sender, EventArgs e)
+    {
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Завантажити треки",
+            Filter = LibraryService.FileDialogFilter,
+            Multiselect = true
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        Cursor = Cursors.WaitCursor;
+        var (added, skipped) = _library.Import(dlg.FileNames, _playlist);
+        Cursor = Cursors.Default;
+        RefreshList();
+
+        if (skipped.Count > 0)
+            MessageBox.Show(this, $"Додано: {added.Count}\nПропущено:\n" + string.Join("\n", skipped),
+                "Завантаження треків", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void btnRemove_Click(object? sender, EventArgs e)
+    {
+        if (lstTracks.SelectedItem is not Track t) return;
+        if (_player.CurrentTrack == t) _player.Stop();
+        _library.Remove(t, _playlist);
+        RefreshList();
+    }
+
+    private void btnFavorite_Click(object? sender, EventArgs e)
+    {
+        if (lstTracks.SelectedItem is not Track t) return;
+        _library.ToggleFavorite(t);
+        RefreshList();
+        UpdateButtons();
+    }
+
+    private void chkFavoritesOnly_CheckedChanged(object? sender, EventArgs e)
+    {
+        _playlist.FavoritesOnly = chkFavoritesOnly.Checked;
+        RefreshList();
+    }
+
+    private void lstTracks_DoubleClick(object? sender, EventArgs e)
+    {
+        if (lstTracks.SelectedItem is Track t)
+        {
+            _playlist.Select(t);
+            PlayTrack(t);
+        }
+    }
+
+    private void lstTracks_SelectedIndexChanged(object? sender, EventArgs e) => UpdateButtons();
+
+    // ---------- керування відтворенням ----------
+
+    private void PlayTrack(Track? track)
+    {
+        if (track == null)
+        {
+            _player.Stop();
+            return;
+        }
+        if (!_player.Play(track))
+        {
+            UpdateButtons();
+            return;
+        }
+        lstTracks.SelectedItem = track;
+        trkPosition.Maximum = Math.Max(1, (int)_player.Duration.TotalSeconds);
+        RefreshList();
+    }
+
+    private void btnPlayPause_Click(object? sender, EventArgs e)
+    {
+        switch (_player.State)
+        {
+            case PlaybackState.Playing:
+            case PlaybackState.Paused:
+                _player.TogglePause();
+                break;
+            default:
+                var t = lstTracks.SelectedItem as Track ?? _playlist.Current ?? _playlist.Next();
+                if (t == null)
+                {
+                    MessageBox.Show(this, "Список порожній. Завантажте треки.", "Плеєр",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                _playlist.Select(t);
+                PlayTrack(t);
+                break;
+        }
+    }
+
+    private void btnStop_Click(object? sender, EventArgs e) => _player.Stop();
+
+    private void btnNext_Click(object? sender, EventArgs e)
+    {
+        var t = _playlist.Next();
+        if (t != null) PlayTrack(t);
+    }
+
+    private void btnPrev_Click(object? sender, EventArgs e)
+    {
+        // якщо трек грає довше 3 секунд — "назад" перезапускає його
+        if (_player.State != PlaybackState.Stopped && _player.Position.TotalSeconds > 3)
+        {
+            _player.Position = TimeSpan.Zero;
+            return;
+        }
+        var t = _playlist.Previous();
+        if (t != null) PlayTrack(t);
+    }
+
+    private void btnRepeat_Click(object? sender, EventArgs e)
+    {
+        _playlist.CycleRepeat();
+        UpdateButtons();
+        SaveSettings();
+    }
+
+    private void trkVolume_Scroll(object? sender, EventArgs e)
+    {
+        _player.Volume = trkVolume.Value;
+        lblVolume.Text = $"Гучність: {trkVolume.Value}%";
+    }
+
+    private void trkVolume_MouseUp(object? sender, MouseEventArgs e) => SaveSettings();
+
+    private void trkPosition_MouseDown(object? sender, MouseEventArgs e) => _seeking = true;
+
+    private void trkPosition_MouseUp(object? sender, MouseEventArgs e)
+    {
+        _player.Position = TimeSpan.FromSeconds(trkPosition.Value);
+        _seeking = false;
+    }
+
+    private void timer_Tick(object? sender, EventArgs e)
+    {
+        if (_player.State == PlaybackState.Stopped)
+        {
+            lblTime.Text = "00:00 / 00:00";
+            if (!_seeking) trkPosition.Value = 0;
+            return;
+        }
+        var pos = _player.Position;
+        var dur = _player.Duration;
+        lblTime.Text = $"{pos:mm\\:ss} / {dur:mm\\:ss}";
+        if (!_seeking)
+            trkPosition.Value = Math.Min(trkPosition.Maximum, (int)pos.TotalSeconds);
+    }
+
+    private void UpdateButtons()
+    {
+        btnPlayPause.Text = _player.State == PlaybackState.Playing ? "⏸ Пауза" : "▶ Грати";
+        btnRepeat.Text = _playlist.Repeat switch
+        {
+            RepeatMode.One => "🔂 Повтор: трек",
+            RepeatMode.All => "🔁 Повтор: усі",
+            _ => "➡ Повтор: вимк."
+        };
+        var sel = lstTracks.SelectedItem as Track;
+        btnFavorite.Text = sel?.IsFavorite == true ? "☆ З улюблених" : "★ В улюблені";
+        btnFavorite.Enabled = btnRemove.Enabled = sel != null;
+        lblNowPlaying.Text = _player.CurrentTrack == null
+            ? "Нічого не грає"
+            : $"{(_player.State == PlaybackState.Paused ? "Пауза" : "Зараз грає")}: {_player.CurrentTrack.Title}";
+    }
+
+    private void SaveSettings() => _library.SaveSettings(_player.Volume, _playlist.Repeat);
+
+    private void btnLogout_Click(object? sender, EventArgs e)
+    {
+        LogoutRequested = true;
+        Close();
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        timer.Stop();
+        SaveSettings();
+        _player.Dispose();
+        base.OnFormClosing(e);
+    }
+}
