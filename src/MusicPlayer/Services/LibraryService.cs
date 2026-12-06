@@ -35,9 +35,9 @@ public class LibraryService
     /// Імпортує файли у плейлист. Повертає додані треки та список пропущених файлів з причиною.
     /// </summary>
     public (List<Track> Added, List<string> Skipped) Import(IEnumerable<string> paths, PlaylistService playlist,
-        Func<string, TimeSpan>? durationReader = null)
+        Func<string, TimeSpan?>? durationReader = null)
     {
-        durationReader ??= PlayerService.ReadDuration;
+        durationReader ??= PlayerService.TryReadDuration;
         var added = new List<Track>();
         var skipped = new List<string>();
 
@@ -46,14 +46,25 @@ public class LibraryService
             string name = Path.GetFileName(path);
             if (!File.Exists(path)) { skipped.Add($"{name}: файл не знайдено"); continue; }
             if (!IsSupported(path)) { skipped.Add($"{name}: непідтримуваний формат"); continue; }
-            if (playlist.Contains(path)) { skipped.Add($"{name}: вже є у списку"); continue; }
+            if (playlist.Contains(path) || playlist.ContainsSameFile(path))
+            {
+                skipped.Add($"{name}: вже є у списку");
+                continue;
+            }
+
+            var duration = durationReader(path);
+            if (duration == null)
+            {
+                skipped.Add($"{name}: файл пошкоджений або не є аудіофайлом");
+                continue;
+            }
 
             var track = new Track
             {
                 UserId = User.Id,
                 FilePath = path,
                 Title = Path.GetFileNameWithoutExtension(path),
-                Duration = durationReader(path),
+                Duration = duration.Value,
                 AddedAt = DateTime.Now
             };
             if (!User.IsGuest) _tracks.Add(track);
