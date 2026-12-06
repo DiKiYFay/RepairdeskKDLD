@@ -15,6 +15,7 @@ public sealed class PlayerService : IDisposable
     private AudioFileReader? _reader;
     private bool _manualStop;
     private int _volume = 70;
+    private bool _muted;
 
     public Track? CurrentTrack { get; private set; }
     public PlaybackState State { get; private set; } = PlaybackState.Stopped;
@@ -30,8 +31,29 @@ public sealed class PlayerService : IDisposable
         set
         {
             _volume = Math.Clamp(value, 0, 100);
-            if (_reader != null) _reader.Volume = _volume / 100f;
+            ApplyVolume();
         }
+    }
+
+    /// <summary>Вимкнення звуку без втрати встановленої гучності.</summary>
+    public bool Muted
+    {
+        get => _muted;
+        set
+        {
+            _muted = value;
+            ApplyVolume();
+        }
+    }
+
+    public bool ToggleMute() => Muted = !Muted;
+
+    /// <summary>Гучність, яку реально чути (0, якщо звук вимкнено).</summary>
+    public int EffectiveVolume => _muted ? 0 : _volume;
+
+    private void ApplyVolume()
+    {
+        if (_reader != null) _reader.Volume = EffectiveVolume / 100f;
     }
 
     public TimeSpan Position
@@ -59,7 +81,7 @@ public sealed class PlayerService : IDisposable
         }
         try
         {
-            _reader = new AudioFileReader(track.FilePath) { Volume = _volume / 100f };
+            _reader = new AudioFileReader(track.FilePath) { Volume = EffectiveVolume / 100f };
             _output = new WaveOutEvent();
             _output.PlaybackStopped += OnPlaybackStopped;
             _output.Init(_reader);
