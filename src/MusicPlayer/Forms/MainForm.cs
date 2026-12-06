@@ -45,6 +45,7 @@ public partial class MainForm : Form
         var (volume, repeat) = _library.LoadSettings();
         _player.Volume = volume;
         trkVolume.Value = volume;
+        lblVolume.Text = $"Гучність: {volume}%"; // #12: підпис відповідає збереженій гучності
         _playlist.Repeat = repeat;
 
         RefreshList();
