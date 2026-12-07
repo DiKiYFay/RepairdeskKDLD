@@ -95,7 +95,8 @@ public sealed class PlayerService : IDisposable
         catch (Exception ex)
         {
             DisposeAudio();
-            PlaybackError?.Invoke(this, $"Не вдалося відтворити \"{track.Title}\": {ex.Message}");
+            PlaybackError?.Invoke(this, $"Не вдалося відтворити \"{track.Title}\": файл пошкоджений або формат не підтримується.");
+            System.Diagnostics.Debug.WriteLine(ex);
             return false;
         }
     }
@@ -133,8 +134,11 @@ public sealed class PlayerService : IDisposable
         SetState(PlaybackState.Stopped);
     }
 
-    /// <summary>Тривалість файлу без відтворення (для бібліотеки).</summary>
-    public static TimeSpan ReadDuration(string path)
+    /// <summary>
+    /// Тривалість файлу без відтворення (для бібліотеки).
+    /// null — файл неможливо прочитати як аудіо (пошкоджений або інший формат).
+    /// </summary>
+    public static TimeSpan? TryReadDuration(string path)
     {
         try
         {
@@ -143,7 +147,7 @@ public sealed class PlayerService : IDisposable
         }
         catch
         {
-            return TimeSpan.Zero;
+            return null;
         }
     }
 

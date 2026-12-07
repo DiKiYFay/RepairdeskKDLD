@@ -55,6 +55,19 @@ public class PlaylistService
     public bool Contains(string filePath) =>
         _tracks.Any(t => string.Equals(t.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Той самий файл з іншої папки: однакова назва файлу і однаковий розмір.
+    /// </summary>
+    public bool ContainsSameFile(string filePath)
+    {
+        if (!File.Exists(filePath)) return false;
+        string name = Path.GetFileName(filePath);
+        long size = new FileInfo(filePath).Length;
+        return _tracks.Any(t =>
+            string.Equals(Path.GetFileName(t.FilePath), name, StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(t.FilePath) && new FileInfo(t.FilePath).Length == size);
+    }
+
     public void Remove(Track track)
     {
         int idx = _tracks.IndexOf(track);
