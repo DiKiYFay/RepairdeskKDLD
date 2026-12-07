@@ -1,5 +1,6 @@
 using MusicPlayer.Models;
 using MusicPlayer.Services;
+using MusicPlayer.UI;
 
 namespace MusicPlayer.Forms;
 
@@ -12,6 +13,9 @@ public partial class LoginForm : Form
     {
         _auth = auth;
         InitializeComponent();
+        FormStyles.Apply(this, btnLogin);
+        lblTitle.ForeColor = FormStyles.Accent;
+        lblTitle.Left = (ClientSize.Width - lblTitle.PreferredWidth) / 2;
     }
 
     private void btnLogin_Click(object? sender, EventArgs e)

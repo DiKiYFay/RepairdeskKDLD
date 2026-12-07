@@ -1,5 +1,6 @@
 using MusicPlayer.Models;
 using MusicPlayer.Services;
+using MusicPlayer.UI;
 using PlaybackState = MusicPlayer.Models.PlaybackState;
 
 namespace MusicPlayer.Forms;
@@ -17,6 +18,10 @@ public partial class MainForm : Form
     public MainForm(User user, AppServices services)
     {
         InitializeComponent();
+        FormStyles.Apply(this, btnLoad, btnPlayPause);
+        lblUser.ForeColor = FormStyles.Muted;
+        lblCount.ForeColor = FormStyles.Muted;
+        lblNowPlaying.ForeColor = FormStyles.Accent;
         _library = new LibraryService(user, services.Tracks, services.Settings);
 
         lblUser.Text = user.IsGuest
@@ -207,6 +212,7 @@ public partial class MainForm : Form
     private void UpdateButtons()
     {
         btnPlayPause.Text = _player.State == PlaybackState.Playing ? "⏸ Пауза" : "▶ Грати";
+        FormStyles.SetToggled(btnRepeat, _playlist.Repeat != RepeatMode.None);
         btnRepeat.Text = _playlist.Repeat switch
         {
             RepeatMode.One => "🔂 Повтор: трек",
