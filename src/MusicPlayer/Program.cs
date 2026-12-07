@@ -1,16 +1,25 @@
+using MusicPlayer.Forms;
+using MusicPlayer.Services;
+
 namespace MusicPlayer;
 
-static class Program
+internal static class Program
 {
-    /// <summary>
-    ///  The main entry point for the application.
-    /// </summary>
     [STAThread]
     static void Main()
     {
-        // To customize application configuration such as set high DPI settings or default font,
-        // see https://aka.ms/applicationconfiguration.
         ApplicationConfiguration.Initialize();
-        Application.Run(new Form1());
-    }    
+        var services = new AppServices();
+
+        // Цикл: вхід -> плеєр -> (вийти) -> знову вхід
+        while (true)
+        {
+            using var login = new LoginForm(services.Auth);
+            if (login.ShowDialog() != DialogResult.OK || login.LoggedUser == null) return;
+
+            using var main = new MainForm(login.LoggedUser, services);
+            Application.Run(main);
+            if (!main.LogoutRequested) return;
+        }
+    }
 }
