@@ -7,6 +7,7 @@ partial class MainForm
     private ListBox lstTracks = null!;
     private Button btnLoad = null!, btnRemove = null!, btnFavorite = null!, btnLogout = null!;
     private Button btnPrev = null!, btnPlayPause = null!, btnStop = null!, btnNext = null!, btnRepeat = null!;
+    private Button btnShuffle = null!, btnMute = null!;
     private CheckBox chkFavoritesOnly = null!;
     private TrackBar trkPosition = null!, trkVolume = null!;
     private Panel pnlTop = null!, pnlPlayer = null!, pnlLibrary = null!;
@@ -70,15 +71,24 @@ partial class MainForm
         btnNext = new Button { Name = "btnNext", Text = "⏭", Size = new Size(52, 52), Font = icon, Margin = new Padding(3) };
         flpControls.Controls.AddRange(new Control[] { btnPrev, btnPlayPause, btnStop, btnNext });
 
-        btnRepeat = new Button { Name = "btnRepeat", Text = "Повтор", Location = new Point(20, 412), Size = new Size(320, 36) };
+        // KAN-14: перемішування і повтор — в один рядок
+        btnShuffle = new Button { Name = "btnShuffle", Text = "🔀 Перемішати", Location = new Point(20, 412), Size = new Size(156, 36) };
+        btnRepeat = new Button { Name = "btnRepeat", Text = "Повтор", Location = new Point(184, 412), Size = new Size(156, 36) };
         lblVolume = new Label { Name = "lblVolume", Text = "Гучність: 70%", AutoSize = true, Location = new Point(20, 462) };
+        // KAN-14: вимкнення звуку — праворуч від підпису гучності
+        btnMute = new Button
+        {
+            // іконки зі системного шрифту Segoe MDL2 Assets (є в Windows 10/11)
+            Name = "btnMute", Text = "", Location = new Point(296, 454), Size = new Size(44, 30),
+            Font = new Font("Segoe MDL2 Assets", 12F), Padding = Padding.Empty
+        };
         trkVolume = new TrackBar
         {
             Name = "trkVolume", AutoSize = false, Location = new Point(16, 484), Size = new Size(328, 30), Minimum = 0, Maximum = 100,
             Value = 70, TickStyle = TickStyle.None
         };
         pnlPlayer.Controls.AddRange(new Control[]
-            { lblCover, lblNowPlaying, trkPosition, lblTime, flpControls, btnRepeat, lblVolume, trkVolume });
+            { lblCover, lblNowPlaying, trkPosition, lblTime, flpControls, btnShuffle, btnRepeat, lblVolume, btnMute, trkVolume });
 
         // ---------- бібліотека (ліворуч) ----------
         pnlLibrary = new Panel { Name = "pnlLibrary", Dock = DockStyle.Fill, Padding = new Padding(16, 12, 12, 12) };
@@ -114,6 +124,8 @@ partial class MainForm
         btnStop.Click += btnStop_Click;
         btnNext.Click += btnNext_Click;
         btnRepeat.Click += btnRepeat_Click;
+        btnShuffle.Click += btnShuffle_Click;
+        btnMute.Click += btnMute_Click;
         trkVolume.Scroll += trkVolume_Scroll;
         trkVolume.MouseUp += trkVolume_MouseUp;
         trkPosition.MouseDown += trkPosition_MouseDown;
