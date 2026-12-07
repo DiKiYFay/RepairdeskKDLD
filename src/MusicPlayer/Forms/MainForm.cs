@@ -45,7 +45,7 @@ public partial class MainForm : Form
         var (volume, repeat) = _library.LoadSettings();
         _player.Volume = volume;
         trkVolume.Value = volume;
-        lblVolume.Text = $"Гучність: {volume}%"; // #12: підпис відповідає збереженій гучності
+        UpdateVolumeLabel(); // #12: підпис відповідає збереженій гучності
         _playlist.Repeat = repeat;
 
         RefreshList();
@@ -220,11 +220,31 @@ public partial class MainForm : Form
         SaveSettings();
     }
 
+    /// <summary>KAN-14: перемішаний порядок відтворення (бекенд — KAN-18).</summary>
+    private void btnShuffle_Click(object? sender, EventArgs e)
+    {
+        _playlist.ToggleShuffle();
+        UpdateButtons();
+    }
+
+    /// <summary>KAN-14: вимкнення звуку; встановлена гучність зберігається.</summary>
+    private void btnMute_Click(object? sender, EventArgs e)
+    {
+        _player.ToggleMute();
+        UpdateVolumeLabel();
+        UpdateButtons();
+    }
+
     private void trkVolume_Scroll(object? sender, EventArgs e)
     {
         _player.Volume = trkVolume.Value;
-        lblVolume.Text = $"Гучність: {trkVolume.Value}%";
+        UpdateVolumeLabel();
     }
+
+    private void UpdateVolumeLabel() =>
+        lblVolume.Text = _player.Muted
+            ? $"Гучність: {_player.Volume}% (звук вимкнено)"
+            : $"Гучність: {_player.Volume}%";
 
     private void trkVolume_MouseUp(object? sender, MouseEventArgs e) => SaveSettings();
 
@@ -261,6 +281,10 @@ public partial class MainForm : Form
             RepeatMode.All => "🔁 Повтор: усі",
             _ => "➡ Повтор: вимк."
         };
+        FormStyles.SetToggled(btnShuffle, _playlist.Shuffle);
+        btnShuffle.Text = _playlist.Shuffle ? "🔀 Перемішано" : "🔀 Перемішати";
+        FormStyles.SetToggled(btnMute, _player.Muted);
+        btnMute.Text = _player.Muted ? "" : ""; // Segoe MDL2: Mute / Volume
         var sel = lstTracks.SelectedItem as Track;
         btnFavorite.Text = sel?.IsFavorite == true ? "☆ З улюблених" : "★ В улюблені";
         btnFavorite.Enabled = btnRemove.Enabled = sel != null;
