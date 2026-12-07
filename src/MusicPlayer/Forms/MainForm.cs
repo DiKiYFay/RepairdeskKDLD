@@ -50,6 +50,22 @@ public partial class MainForm : Form
 
         RefreshList();
         UpdateButtons();
+        SetHotkeyTips();
+    }
+
+    /// <summary>KAN-15: підказки з гарячими клавішами при наведенні на кнопки.</summary>
+    private void SetHotkeyTips()
+    {
+        var tips = new ToolTip();
+        tips.SetToolTip(btnPlayPause, "Грати / пауза (Пробіл)");
+        tips.SetToolTip(btnNext, "Наступний трек (Ctrl+→)");
+        tips.SetToolTip(btnPrev, "Попередній трек (Ctrl+←)");
+        tips.SetToolTip(btnShuffle, "Перемішати (Ctrl+S)");
+        tips.SetToolTip(btnRepeat, "Повтор (Ctrl+R)");
+        tips.SetToolTip(btnMute, "Вимкнути звук (Ctrl+M)");
+        tips.SetToolTip(trkVolume, "Гучність (Ctrl+↑ / Ctrl+↓)");
+        tips.SetToolTip(btnRemove, "Видалити вибраний (Delete)");
+        tips.SetToolTip(lstTracks, "Enter — відтворити вибраний трек");
     }
 
     // ---------- плейлист ----------
@@ -291,6 +307,59 @@ public partial class MainForm : Form
         lblNowPlaying.Text = _player.CurrentTrack == null
             ? "Нічого не грає"
             : $"{(_player.State == PlaybackState.Paused ? "Пауза" : "Зараз грає")}: {_player.CurrentTrack.Title}";
+    }
+
+    // ---------- гарячі клавіші (KAN-15) ----------
+
+    /// <summary>
+    /// KAN-15: Пробіл — грати/пауза, Ctrl+→/← — наступний/попередній, Ctrl+↑/↓ — гучність ±5,
+    /// Enter — відтворити вибраний, Delete — видалити, Ctrl+M — звук, Ctrl+S — перемішати, Ctrl+R — повтор.
+    /// </summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        switch (keyData)
+        {
+            case Keys.Space:
+                btnPlayPause_Click(this, EventArgs.Empty);
+                return true;
+            case Keys.Control | Keys.Right:
+                btnNext_Click(this, EventArgs.Empty);
+                return true;
+            case Keys.Control | Keys.Left:
+                btnPrev_Click(this, EventArgs.Empty);
+                return true;
+            case Keys.Control | Keys.Up:
+                ChangeVolume(+5);
+                return true;
+            case Keys.Control | Keys.Down:
+                ChangeVolume(-5);
+                return true;
+            case Keys.Enter when lstTracks.SelectedItem != null:
+                lstTracks_DoubleClick(this, EventArgs.Empty);
+                return true;
+            case Keys.Delete when lstTracks.SelectedItem != null:
+                btnRemove_Click(this, EventArgs.Empty);
+                return true;
+            case Keys.Control | Keys.M:
+                btnMute_Click(this, EventArgs.Empty);
+                return true;
+            case Keys.Control | Keys.S:
+                btnShuffle_Click(this, EventArgs.Empty);
+                return true;
+            case Keys.Control | Keys.R:
+                btnRepeat_Click(this, EventArgs.Empty);
+                return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void ChangeVolume(int delta)
+    {
+        int v = Math.Clamp(_player.Volume + delta, trkVolume.Minimum, trkVolume.Maximum);
+        _player.Volume = v;
+        trkVolume.Value = v;
+        UpdateVolumeLabel();
+        SaveSettings();
     }
 
     private void SaveSettings() => _library.SaveSettings(_player.Volume, _playlist.Repeat);
