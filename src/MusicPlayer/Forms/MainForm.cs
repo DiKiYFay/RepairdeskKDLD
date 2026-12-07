@@ -22,6 +22,13 @@ public partial class MainForm : Form
         lblUser.ForeColor = FormStyles.Muted;
         lblCount.ForeColor = FormStyles.Muted;
         lblNowPlaying.ForeColor = FormStyles.Accent;
+        pnlTop.BackColor = FormStyles.Surface;
+        pnlPlayer.BackColor = FormStyles.Surface;
+        lblCover.BackColor = FormStyles.Accent;
+        lblCover.ForeColor = Color.White;
+        lblTime.ForeColor = FormStyles.Muted;
+        lblVolume.ForeColor = FormStyles.Muted;
+        trkPosition.BackColor = trkVolume.BackColor = FormStyles.Surface;
         _library = new LibraryService(user, services.Tracks, services.Settings);
 
         lblUser.Text = user.IsGuest
@@ -38,6 +45,7 @@ public partial class MainForm : Form
         var (volume, repeat) = _library.LoadSettings();
         _player.Volume = volume;
         trkVolume.Value = volume;
+        lblVolume.Text = $"Гучність: {volume}%"; // #12: підпис відповідає збереженій гучності
         _playlist.Repeat = repeat;
 
         RefreshList();
@@ -109,6 +117,40 @@ public partial class MainForm : Form
     }
 
     private void lstTracks_SelectedIndexChanged(object? sender, EventArgs e) => UpdateButtons();
+
+    /// <summary>KAN-13: рядок списку — номер, назва, тривалість, ♥; поточний трек підсвічено.</summary>
+    private void lstTracks_DrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0 || e.Index >= lstTracks.Items.Count) return;
+        var t = (Track)lstTracks.Items[e.Index];
+        bool selected = (e.State & DrawItemState.Selected) != 0;
+        bool playing = _player.CurrentTrack == t;
+
+        var bg = selected ? FormStyles.Selection : (e.Index % 2 == 0 ? FormStyles.Surface : FormStyles.Background);
+        using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
+        if (playing)
+            using (var accent = new SolidBrush(FormStyles.Accent))
+                e.Graphics.FillRectangle(accent, e.Bounds.X, e.Bounds.Y, 4, e.Bounds.Height);
+
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+        var r = e.Bounds;
+        var numRect = new Rectangle(r.X + 8, r.Y, 34, r.Height);
+        var favRect = new Rectangle(r.Right - 34, r.Y, 26, r.Height);
+        var durRect = new Rectangle(r.Right - 96, r.Y, 58, r.Height);
+        var titleRect = new Rectangle(r.X + 46, r.Y, r.Width - 46 - 100, r.Height);
+
+        var font = playing ? new Font(lstTracks.Font, FontStyle.Bold) : lstTracks.Font;
+        var titleColor = playing ? FormStyles.Accent : FormStyles.Text;
+        string dur = t.Duration == TimeSpan.Zero ? "--:--" : t.Duration.ToString(t.Duration.TotalHours >= 1 ? @"h\:mm\:ss" : @"mm\:ss");
+
+        TextRenderer.DrawText(e.Graphics, playing ? "▶" : (e.Index + 1).ToString(), lstTracks.Font, numRect,
+            playing ? FormStyles.Accent : FormStyles.Muted, flags | TextFormatFlags.Right);
+        TextRenderer.DrawText(e.Graphics, t.Title, font, titleRect, titleColor, flags);
+        TextRenderer.DrawText(e.Graphics, dur, lstTracks.Font, durRect, FormStyles.Muted, flags | TextFormatFlags.Right);
+        TextRenderer.DrawText(e.Graphics, t.IsFavorite ? "♥" : "♡", lstTracks.Font, favRect,
+            t.IsFavorite ? FormStyles.Favorite : FormStyles.Muted, flags | TextFormatFlags.HorizontalCenter);
+        if (playing) font.Dispose();
+    }
 
     // ---------- керування відтворенням ----------
 
